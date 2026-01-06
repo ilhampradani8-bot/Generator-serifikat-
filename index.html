@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Sertifikat Otomatis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Library untuk ZIP jika ingin fitur unduh semua lebih rapi (opsional via CDN) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .canvas-container {
+            max-width: 100%;
+            overflow: auto;
+            border: 2px dashed #ccc;
+            background: #f9f9f9;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden">
+        <div class="p-6 border-b border-gray-200 bg-indigo-600">
+            <h1 class="text-2xl font-bold text-white text-center">Batch Certificate Generator</h1>
+            <p class="text-indigo-100 text-center text-sm">Isi nama otomatis ke banyak sertifikat sekaligus</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 p-6">
+            
+            <!-- Kolom Input & Pengaturan -->
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">1. Unggah Template Sertifikat</label>
+                    <input type="file" id="imageInput" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">2. Daftar Nama (Satu nama per baris)</label>
+                    <textarea id="nameList" rows="8" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" placeholder="Contoh:&#10;1. Ilham Pradani&#10;2. Budi Santoso&#10;Agus Setiawan"></textarea>
+                    <p class="text-xs text-gray-500 mt-1">*Nomor urut akan otomatis dihapus dan nama diubah ke KAPITAL.</p>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-lg space-y-4">
+                    <h3 class="text-sm font-bold text-gray-700">3. Pengaturan Posisi & Teks</h3>
+                    
+                    <div>
+                        <label class="text-xs text-gray-600">Posisi Vertikal (Y)</label>
+                        <input type="range" id="posY" min="0" max="100" value="50" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    </div>
+
+                    <div>
+                        <label class="text-xs text-gray-600">Ukuran Huruf</label>
+                        <input type="range" id="fontSize" min="10" max="200" value="60" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    </div>
+
+                    <div class="flex gap-4">
+                        <div class="flex-1">
+                            <label class="text-xs text-gray-600">Warna Teks</label>
+                            <input type="color" id="fontColor" value="#000000" class="w-full h-8 rounded cursor-pointer">
+                        </div>
+                        <div class="flex-1">
+                            <label class="text-xs text-gray-600">Ketebalan</label>
+                            <select id="fontWeight" class="w-full p-1 text-xs border border-gray-300 rounded">
+                                <option value="normal">Normal</option>
+                                <option value="bold" selected>Tebal (Bold)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2">
+                    <button id="downloadAllBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200 flex items-center justify-center gap-2 shadow-md">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                        Unduh Semua (.ZIP)
+                    </button>
+                    <p id="statusMsg" class="text-center text-xs text-gray-500 font-medium"></p>
+                </div>
+            </div>
+
+            <!-- Pratinjau -->
+            <div class="lg:col-span-2">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-sm font-semibold text-gray-700">Pratinjau (Data Pertama)</label>
+                    <span id="previewName" class="text-xs font-mono bg-yellow-100 px-2 py-1 rounded">-</span>
+                </div>
+                <div class="canvas-container rounded-lg shadow-inner relative" id="container">
+                    <canvas id="certCanvas"></canvas>
+                    <div id="noImageMsg" class="absolute inset-0 flex items-center justify-center text-gray-400 text-sm italic">
+                        Belum ada gambar yang diunggah
+                    </div>
+                </div>
+                <div class="mt-4 p-4 bg-blue-50 rounded-lg">
+                    <p class="text-xs text-blue-700 leading-relaxed">
+                        <strong>Tips:</strong> Geser slider untuk mengatur posisi nama. Pastikan nama pertama terlihat pas di pratinjau sebelum mengunduh semua. Nama akan otomatis diletakkan di tengah (Center Aligned) secara horizontal.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const nameListInput = document.getElementById('nameList');
+        const posYInput = document.getElementById('posY');
+        const fontSizeInput = document.getElementById('fontSize');
+        const fontColorInput = document.getElementById('fontColor');
+        const fontWeightInput = document.getElementById('fontWeight');
+        const canvas = document.getElementById('certCanvas');
+        const ctx = canvas.getContext('2d');
+        const downloadAllBtn = document.getElementById('downloadAllBtn');
+        const statusMsg = document.getElementById('statusMsg');
+        const previewNameDisplay = document.getElementById('previewName');
+        const noImageMsg = document.getElementById('noImageMsg');
+
+        let baseImage = new Image();
+        let isImageLoaded = false;
+
+        // Load Gambar
+        imageInput.addEventListener('change', function(e) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                baseImage.src = event.target.result;
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        });
+
+        baseImage.onload = function() {
+            canvas.width = baseImage.width;
+            canvas.height = baseImage.height;
+            isImageLoaded = true;
+            noImageMsg.style.display = 'none';
+            drawPreview();
+        };
+
+        // Format Nama (Hapus angka di depan, jadikan uppercase)
+        function formatName(rawName) {
+            // Regex untuk menghapus angka, titik, dan spasi di awal string
+            // Misal: "1. Ilham" -> "Ilham"
+            let cleaned = rawName.replace(/^\d+[\.\s]*/, '').trim();
+            return cleaned.toUpperCase();
+        }
+
+        function getNames() {
+            return nameListInput.value.split('\n')
+                .map(n => n.trim())
+                .filter(n => n.length > 0);
+        }
+
+        function drawPreview() {
+            if (!isImageLoaded) return;
+
+            const names = getNames();
+            const firstName = names.length > 0 ? formatName(names[0]) : "NAMA CONTOH";
+            previewNameDisplay.textContent = firstName;
+
+            renderToCanvas(firstName);
+        }
+
+        function renderToCanvas(text) {
+            // Gambar Background
+            ctx.drawImage(baseImage, 0, 0);
+
+            // Pengaturan Teks
+            const fontSize = parseInt(fontSizeInput.value);
+            const color = fontColorInput.value;
+            const weight = fontWeightInput.value;
+            const yPercent = parseInt(posYInput.value);
+
+            ctx.font = `${weight} ${fontSize}px Inter, sans-serif`;
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            // Hitung Posisi
+            const x = canvas.width / 2;
+            const y = (yPercent / 100) * canvas.height;
+
+            ctx.fillText(text, x, y);
+        }
+
+        // Event Listeners untuk Update Pratinjau
+        [nameListInput, posYInput, fontSizeInput, fontColorInput, fontWeightInput].forEach(el => {
+            el.addEventListener('input', drawPreview);
+        });
+
+        // Fitur Unduh Semua sebagai ZIP
+        downloadAllBtn.addEventListener('click', async () => {
+            const names = getNames();
+            if (!isImageLoaded) {
+                alert('Silakan unggah gambar sertifikat terlebih dahulu!');
+                return;
+            }
+            if (names.length === 0) {
+                alert('Masukkan daftar nama terlebih dahulu!');
+                return;
+            }
+
+            statusMsg.textContent = "Sedang memproses...";
+            downloadAllBtn.disabled = true;
+            downloadAllBtn.classList.add('opacity-50');
+
+            const zip = new JSZip();
+            
+            for (let i = 0; i < names.length; i++) {
+                const name = formatName(names[i]);
+                renderToCanvas(name);
+                
+                // Ambil data image dari canvas
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+                const imageData = dataUrl.split(',')[1];
+                
+                zip.file(`Sertifikat_${name.replace(/\s+/g, '_')}.jpg`, imageData, {base64: true});
+            }
+
+            const content = await zip.generateAsync({type: "blob"});
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(content);
+            link.download = "Kumpulan_Sertifikat.zip";
+            link.click();
+
+            statusMsg.textContent = "Selesai! File ZIP telah diunduh.";
+            downloadAllBtn.disabled = false;
+            downloadAllBtn.classList.remove('opacity-50');
+            
+            // Kembalikan pratinjau ke nama pertama
+            drawPreview();
+        });
+
+    </script>
+</body>
+</html>
